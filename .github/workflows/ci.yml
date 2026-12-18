@@ -29,6 +29,10 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://interview:ci-password@localhost:5432/interview_assistant
       REDIS_URL: redis://localhost:6379/0
       JWT_SECRET: ci-only-secret-at-least-thirty-two-characters-long
+      # Placeholder keys: the tests use fakes and never call the real services.
+      GOOGLE_API_KEY: ci-placeholder
+      MURF_API_KEY: ci-placeholder
+      ASSEMBLYAI_API_KEY: ci-placeholder
     defaults:
       run:
         working-directory: backend
