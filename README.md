@@ -1,5 +1,7 @@
 # AI Interview Assistant
 
+[![CI](https://github.com/eager-31/ai-interview-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/eager-31/ai-interview-assistant/actions/workflows/ci.yml)
+
 **Practice interviews out loud. An AI interviewer asks the questions, you answer with your voice, and every answer is scored.**
 
 ## Live Demo
