@@ -6,8 +6,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.core.security import BCRYPT_MAX_BYTES
 
 
-class RegisterRequest(BaseModel):
-    email: EmailStr
+class NewPassword(BaseModel):
     password: str = Field(min_length=8, max_length=BCRYPT_MAX_BYTES)
 
     @field_validator("password")
@@ -16,6 +15,22 @@ class RegisterRequest(BaseModel):
         if len(value.encode()) > BCRYPT_MAX_BYTES:
             raise ValueError(f"Password must be at most {BCRYPT_MAX_BYTES} bytes.")
         return value
+
+
+class RegisterRequest(NewPassword):
+    email: EmailStr
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(NewPassword):
+    token: str = Field(max_length=2048)
+
+
+class MessageResponse(BaseModel):
+    message: str
 
 
 class LoginRequest(BaseModel):

@@ -3,7 +3,7 @@ from uuid import UUID
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage
 
-from app.core.errors import llm_errors
+from app.core.errors import ApiError, llm_errors
 from app.schemas.interview import BackgroundSummary, FeedbackEvaluation
 
 TOTAL_QUESTIONS = 5
@@ -45,6 +45,8 @@ CLOSING_NOTE = (
     "candidate's last answer and tell them the interview is complete. Keep it short.]"
 )
 
+EMPTY_REPLY_NOTE = "[Interviewer note: your last message was empty. Write it again.]"
+
 
 def build_agent(model, checkpointer):
     return create_agent(model=model, tools=[], checkpointer=checkpointer)
@@ -84,27 +86,34 @@ async def summarize_background(model, resume_text: str | None, job_description: 
         return await summarizer.ainvoke(SUMMARIZE_PROMPT.format(material="\n\n".join(parts)))
 
 
+async def _run_turn(agent, session_id: UUID, messages: list) -> str:
+    """One interviewer turn. Gemini occasionally answers with no text at all, so it is asked once more.
+    Only a short note is added for that: sending the answer again would put it in the history twice."""
+    for turn_messages in (messages, [HumanMessage(EMPTY_REPLY_NOTE)]):
+        async with llm_errors():
+            result = await agent.ainvoke({"messages": turn_messages}, config=_config(session_id))
+        text = result["messages"][-1].text
+        if text.strip():
+            return text
+    raise ApiError(502, "llm_error", "The AI service failed to answer. Try again.")
+
+
 async def ask_first_question(agent, session_id: UUID, subject: str, system_prompt: str) -> str:
-    async with llm_errors():
-        result = await agent.ainvoke(
-            {
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": f"Start the interview with a short greeting and ask the first question about {subject}."},
-                ]
-            },
-            config=_config(session_id),
-        )
-    return result["messages"][-1].text
+    return await _run_turn(
+        agent,
+        session_id,
+        [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Start the interview with a short greeting and ask the first question about {subject}."},
+        ],
+    )
 
 
 async def reply_to_answer(agent, session_id: UUID, answer: str, is_last: bool) -> str:
     messages = [HumanMessage(answer)]
     if is_last:
         messages.append(HumanMessage(CLOSING_NOTE))
-    async with llm_errors():
-        result = await agent.ainvoke({"messages": messages}, config=_config(session_id))
-    return result["messages"][-1].text
+    return await _run_turn(agent, session_id, messages)
 
 
 async def generate_feedback(model, agent, session_id: UUID, subject: str, score_notes: str = "") -> FeedbackEvaluation:

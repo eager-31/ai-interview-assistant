@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
-import { describeError } from "../api/client";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+import { describeError, wakeBackend } from "../api/client";
 import Alert from "../components/Alert";
 import { Logo } from "../components/Icons";
 import { useAuth } from "../context/AuthContext";
@@ -35,6 +35,19 @@ function AuthCard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const creating = mode === "signup";
+  const [slow, setSlow] = useState(false);
+
+  // The free backend sleeps when idle. Waking it as the page opens hides most of that wait.
+  useEffect(wakeBackend, []);
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loading]);
 
   async function submit(event) {
     event.preventDefault();
@@ -100,6 +113,8 @@ function AuthCard() {
         <button type="submit" className="btn btn-primary btn-lg" disabled={loading || !email || !password} aria-busy={loading}>
           {loading ? (creating ? "Creating account" : "Signing in") : creating ? "Create account" : "Sign in"}
         </button>
+        {slow && <span className="text-small" role="status">The server is waking up. This can take about a minute.</span>}
+        {!creating && <Link to="/forgot-password" className="text-small">Forgot password?</Link>}
       </form>
     </div>
   );

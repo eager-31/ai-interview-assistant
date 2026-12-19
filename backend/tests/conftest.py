@@ -96,7 +96,7 @@ class StubFeedbackModel:
 
 
 class FakeSpeechServices:
-    """Plays the part of AssemblyAI and Murf at the HTTP level, so the real service code runs against it."""
+    """Plays the part of AssemblyAI, Murf and Brevo at the HTTP level, so the real service code runs against it."""
 
     AUDIO = b"ID3-fake-mp3-bytes"
 
@@ -110,7 +110,7 @@ class FakeSpeechServices:
         self._polls = 0
 
     def fail(self, step: str, *outcomes):
-        """The next calls to `step` (upload, transcript, poll or murf) answer with these statuses or raise these errors."""
+        """The next calls to `step` (upload, transcript, poll, murf or email) answer with these statuses or raise these errors."""
         self.failures.setdefault(step, []).extend(outcomes)
 
     def calls(self, step: str) -> list[httpx.Request]:
@@ -120,6 +120,8 @@ class FakeSpeechServices:
     def _step(request: httpx.Request) -> str:
         if request.url.host == "global.api.murf.ai":
             return "murf"
+        if request.url.host == "api.brevo.com":
+            return "email"
         return {"/v2/upload": "upload", "/v2/transcript": "transcript"}.get(request.url.path, "poll")
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -135,6 +137,8 @@ class FakeSpeechServices:
             return httpx.Response(200, json={"upload_url": "https://cdn.assemblyai.com/upload/fake"})
         if step == "transcript":
             return httpx.Response(200, json={"id": "tr-1", "status": "queued"})
+        if step == "email":
+            return httpx.Response(201, json={"messageId": "fake"})
         if step == "poll":
             self._polls += 1
             if self.transcript_error:
@@ -155,6 +159,9 @@ def mock_http(fake: FakeSpeechServices) -> httpx.AsyncClient:
 def _speech_test_settings(monkeypatch):
     monkeypatch.setattr(settings, "assemblyai_api_key", "test-assemblyai-key")
     monkeypatch.setattr(settings, "murf_api_key", "test-murf-key")
+    monkeypatch.setattr(settings, "brevo_api_key", "test-brevo-key")
+    monkeypatch.setattr(settings, "email_from", "sender@example.com")
+    monkeypatch.setattr(settings, "frontend_url", "https://app.example.com")
     monkeypatch.setattr(retry, "RETRY_WAIT", wait_none())
     monkeypatch.setattr(stt, "POLL_INTERVAL_SECONDS", 0)
 

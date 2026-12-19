@@ -211,6 +211,10 @@ a.btn {
   justify-self: end;
   box-shadow: var(--shadow-lg);
 }
+.password-card {
+  max-width: 28rem;
+  margin-inline: auto;
+}
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

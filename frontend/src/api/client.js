@@ -33,6 +33,11 @@ api.interceptors.response.use(
   },
 );
 
+/** Asks the backend for nothing in particular, so a sleeping free-tier server starts up early. */
+export function wakeBackend() {
+  if (baseUrl) fetch(`${baseUrl}/health`).catch(() => {});
+}
+
 /** An error with the same shape whether it came from axios or from fetch. */
 export class ApiFailure extends Error {
   constructor({ status, code, message }) {

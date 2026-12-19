@@ -19,6 +19,8 @@ from app.core.config import settings
 from app.core.logging import JsonFormatter, session_id_var
 from app.main import LLM_TIMEOUT_SECONDS, app
 from app.services import records
+from app.services.agent import EMPTY_REPLY_NOTE, build_agent
+from tests.conftest import EchoModel
 from tests.test_sessions import run_interview
 
 
@@ -71,6 +73,38 @@ async def test_llm_failures_map_to_distinct_responses_and_are_not_retried(client
     assert response.json()["detail"]["error"] == code
     assert response.json()["detail"]["message"]
     assert app.state.agent.calls == 1
+
+
+class SometimesSilentModel(EchoModel):
+    """Answers with no text the first `silences` times, as Gemini occasionally does."""
+
+    silences: int
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        result = super()._generate(messages, stop, run_manager, **kwargs)
+        if self.silences:
+            self.silences -= 1
+            result.generations[0].message.content = ""
+        return result
+
+
+async def test_empty_reply_is_asked_again_without_repeating_the_answer(client, created_sessions):
+    session_id, _ = await run_interview(client, created_sessions, "Python", ["first-answer"])
+    app.state.agent = build_agent(SometimesSilentModel(silences=1), app.state.agent.checkpointer)
+
+    response = await client.post("/api/interview/submit-answer", json={"session_id": session_id, "answer": "second-answer"})
+    assert response.json()["message"] == f"echo: {EMPTY_REPLY_NOTE}"
+    assert response.json()["question_number"] == 3
+
+    state = await app.state.agent.aget_state({"configurable": {"thread_id": session_id}})
+    assert [m.content for m in state.values["messages"]].count("second-answer") == 1
+
+
+async def test_start_fails_cleanly_when_every_reply_is_empty(client):
+    app.state.agent = build_agent(SometimesSilentModel(silences=2), app.state.agent.checkpointer)
+    response = await client.post("/api/interview/start", data={"subject": "Python"})
+    assert response.status_code == 502
+    assert (await client.get("/api/interview/history")).json() == []
 
 
 async def test_failed_start_leaves_no_interview_behind(client):

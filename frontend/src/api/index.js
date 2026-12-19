@@ -9,6 +9,15 @@ export async function login(email, password) {
   return data.access_token;
 }
 
+export async function forgotPassword(email) {
+  const { data } = await api.post("/api/auth/forgot-password", { email });
+  return data.message;
+}
+
+export async function resetPassword(token, password) {
+  await api.post("/api/auth/reset-password", { token, password });
+}
+
 export async function startInterview({ subject, jobDescription, resume }) {
   const form = new FormData();
   form.append("subject", subject);

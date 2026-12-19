@@ -6,7 +6,9 @@ import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
 import History from "./pages/History";
 import Interview from "./pages/Interview";
+import ForgotPassword from "./pages/ForgotPassword";
 import Landing from "./pages/Landing";
+import ResetPassword from "./pages/ResetPassword";
 import Setup from "./pages/Setup";
 
 // Pulls in the chart library, so it loads only when someone opens a result.
@@ -34,6 +36,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route
         element={
           <ProtectedRoute>

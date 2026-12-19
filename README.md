@@ -39,7 +39,7 @@ It is a full-stack project: a React single-page app, an async FastAPI backend, a
 | Tailored questions | Upload a resume PDF and/or paste a job description; Gemini summarises it and the interviewer uses it |
 | Per-answer scoring | Structured Gemini output gives 1 to 5 for correctness, clarity and depth, plus a one-line comment |
 | Reproducible final score | The overall score and averages are calculated in code from the stored per-answer scores, not left to the LLM |
-| Accounts | Register and log in with bcrypt-hashed passwords and JWT access tokens; every interview belongs to one user |
+| Accounts | Register and log in with bcrypt-hashed passwords and JWT access tokens; every interview belongs to one user. Forgotten passwords are reset through a single-use email link |
 | History and results | Every interview, transcript and feedback is stored in PostgreSQL and shown as cards, a score ring and a bar chart |
 | Resilient by design | Distinct error responses for Gemini, AssemblyAI, Murf, Redis and PostgreSQL failures; retries only where they are safe |
 
@@ -121,6 +121,7 @@ After Q5 ──► POST /get-feedback ──► Gemini writes the feedback text,
 | **`/speech` takes no text** | It reads the interviewer's last message from the session, so a user cannot use the endpoint to spend TTS credits on arbitrary text. |
 | **Other users' interviews return 404, not 403** | It does not reveal which interview IDs exist. |
 | **Streaming audio with `fetch` + MediaSource** | Playback starts on the first bytes. `axios` cannot stream a response body in the browser. |
+| **Reset tokens are signed with the JWT secret plus the current password hash** | Changing the password changes the key, so a link works once and no token table is needed. |
 | **`bcrypt` directly instead of passlib** | passlib 1.7.4 fails its own start-up check with bcrypt 5.x. |
 
 ## API
@@ -129,6 +130,8 @@ After Q5 ──► POST /get-feedback ──► Gemini writes the feedback text,
 |---|---|---|
 | POST | `/api/auth/register` | Create an account |
 | POST | `/api/auth/login` | Get a JWT access token |
+| POST | `/api/auth/forgot-password` | Email a password reset link |
+| POST | `/api/auth/reset-password` | Set a new password with the token from the link |
 | POST | `/api/interview/start` | Start an interview (multipart: `subject`, optional `job_description`, optional `resume` PDF) |
 | POST | `/api/interview/submit-answer-audio` | Submit a recording (multipart: `session_id`, `audio`) |
 | POST | `/api/interview/submit-answer` | Submit a typed answer (JSON) |
@@ -211,13 +214,16 @@ Names and example shapes only. Never commit real values; both `.env` files are g
 | `DATABASE_URL` | PostgreSQL, async driver | `postgresql+asyncpg://user:password@host:5432/dbname` |
 | `REDIS_URL` | Redis with JSON + Search modules | `redis://default:password@host:port` |
 | `GOOGLE_API_KEY` | Gemini | *(from Google AI Studio)* |
-| `GEMINI_MODEL` | Model name (has a default) | `gemini-3.6-flash` |
+| `GEMINI_MODEL` | Model name (has a default) | `gemini-3.5-flash-lite` |
 | `ASSEMBLYAI_API_KEY` | Speech-to-text | *(from AssemblyAI)* |
 | `MURF_API_KEY` | Text-to-speech | *(from Murf)* |
 | `JWT_SECRET` | Signs access tokens, at least 32 characters | `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `JWT_EXPIRE_MINUTES` | Token lifetime | `60` |
 | `SUBMIT_ANSWER_RATE_LIMIT` | Per-user limit on answer/speech routes | `10/minute` |
 | `CORS_ORIGINS` | Comma-separated frontend origins | `http://localhost:5173` |
+| `BREVO_API_KEY` | Sends password reset emails (optional) | *(from Brevo)* |
+| `EMAIL_FROM` | Sender address verified in Brevo | `you@example.com` |
+| `FRONTEND_URL` | Used to build the reset link | `http://localhost:5173` |
 
 The container also reads `PORT` (set by the host; defaults to `8000`).
 
@@ -240,6 +246,9 @@ The container also reads `PORT` (set by the host; defaults to `8000`).
 
 - **Frontend (Vercel):** built from source with `npm run build`. `VITE_API_BASE_URL` must be set as a build-time environment variable pointing at the backend.
 - **Backend (Render):** runs the backend Docker image. Render provides `$PORT`; all secrets are set as environment variables in the platform, never in the image.
+- **Client-side routes:** `frontend/vercel.json` rewrites unknown paths to `index.html`, so refreshing `/history` works.
+- **Redis Cloud free plan:** an unused database can be deleted. The backend cannot start without Redis, so if it stops responding, check that `REDIS_URL` still points to a live database.
+- **Cold starts:** a free Render service sleeps when idle, and the first request then takes about a minute.
 - **CORS:** `CORS_ORIGINS` must contain the deployed frontend origin.
 - **Database:** the container does not run migrations. Run `alembic upgrade head` against the production database when the schema changes.
 - **Neon and asyncpg:** use the `postgresql+asyncpg://` prefix, and `ssl=require` instead of `sslmode=require` (asyncpg does not accept `sslmode`).
@@ -253,10 +262,11 @@ cd backend
 pytest
 ```
 
-- **155 test cases** in 11 modules cover authentication, session isolation (concurrent interviews), interview history, scoring and aggregation, resume parsing, the audio and speech routes, retry and failure behaviour, CORS and rate limiting.
-- Tests run against a real Redis and PostgreSQL. Gemini is replaced by stubs, and AssemblyAI and Murf are simulated at the HTTP level, so the real service code runs but no paid API is called.
+- **167 test cases** in 12 modules cover authentication, password reset, session isolation (concurrent interviews), interview history, scoring and aggregation, resume parsing, the audio and speech routes, retry and failure behaviour, CORS and rate limiting.
+- Tests run against a real Redis and PostgreSQL. Gemini is replaced by stubs, and AssemblyAI, Murf and Brevo are simulated at the HTTP level, so the real service code runs but no paid API is called.
 - Test users and interviews are deleted after each test.
-- There is no frontend test suite and no CI pipeline in this repository yet.
+- GitHub Actions runs the backend tests and the frontend build on every push to `main` and every pull request.
+- There is no frontend test suite yet.
 
 ## Known limitations and future improvements
 
@@ -266,6 +276,6 @@ Honest notes, not promises:
 - **Rate limiter is per process** (in-memory). With several backend instances each would count separately. *Future improvement:* a shared limiter store.
 - **A failed Gemini turn can duplicate an answer.** LangGraph saves the user's input before the model runs, so re-sending after a failure adds the answer to the conversation twice. *Future improvement:* roll the thread back on failure.
 - **No locking on a single interview.** Two simultaneous submits for the same interview are not serialised. *Future improvement:* a per-session lock.
-- **Auth is access-token only.** No refresh tokens, no server-side logout, no rate limit on login.
+- **Auth is access-token only.** No refresh tokens, no server-side logout, no rate limit on login. A password reset does not end sessions that are already open; they last until the token expires.
 - **Scanned (image-only) PDFs are not supported.** Only PDFs with selectable text.
 - **Redis state expires after 2 hours.** An interview can still be read from PostgreSQL afterwards, but it cannot be continued and feedback cannot be generated for it.
