@@ -37,7 +37,14 @@ RESET_EMAIL_COOLDOWN_SECONDS = 60
 
 @router.post("/register", response_model=UserOut, status_code=201)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    user = User(email=body.email.lower(), hashed_password=await hash_password(body.password))
+    user = User(
+        email=body.email.lower(),
+        hashed_password=await hash_password(body.password),
+        first_name=body.first_name,
+        last_name=body.last_name,
+        target_role=body.target_role or None,
+        experience_level=body.experience_level,
+    )
     db.add(user)
     try:
         await db.commit()

@@ -93,7 +93,7 @@ async def start_interview(
     background = None
     if resume_text or job_description:
         background = await interview_agent.summarize_background(request.app.state.model, resume_text, job_description)
-    system_prompt = interview_agent.build_system_prompt(subject, background)
+    system_prompt = interview_agent.build_system_prompt(subject, background, user)
     question = await interview_agent.ask_first_question(request.app.state.agent, session_id, subject, system_prompt)
     # Stores are written after the LLM call succeeds so a failed start leaves no orphan session.
     await records.create_interview(db, session_id, user.id, subject, question)

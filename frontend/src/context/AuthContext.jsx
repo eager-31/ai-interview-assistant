@@ -42,9 +42,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signUp = useCallback(
-    async (email, password) => {
-      await api.register(email, password);
-      await signIn(email, password);
+    async (details) => {
+      await api.register(details);
+      await signIn(details.email, details.password);
     },
     [signIn],
   );

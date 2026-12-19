@@ -22,12 +22,13 @@ from app.services.agent import build_agent
 
 
 PASSWORD = "correct-horse-battery"
+NAMES = {"first_name": "Test", "last_name": "User"}
 TEST_EMAIL_PATTERN = "pytest-%@example.com"
 
 
 async def sign_up(client) -> str:
     email = f"pytest-{uuid4().hex[:12]}@example.com"
-    response = await client.post("/api/auth/register", json={"email": email, "password": PASSWORD})
+    response = await client.post("/api/auth/register", json={"email": email, "password": PASSWORD, **NAMES})
     assert response.status_code == 201
     return email
 

@@ -1,7 +1,7 @@
 import { api } from "./client";
 
-export async function register(email, password) {
-  await api.post("/api/auth/register", { email, password });
+export async function register(details) {
+  await api.post("/api/auth/register", details);
 }
 
 export async function login(email, password) {

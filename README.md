@@ -39,7 +39,7 @@ It is a full-stack project: a React single-page app, an async FastAPI backend, a
 | Tailored questions | Upload a resume PDF and/or paste a job description; Gemini summarises it and the interviewer uses it |
 | Per-answer scoring | Structured Gemini output gives 1 to 5 for correctness, clarity and depth, plus a one-line comment |
 | Reproducible final score | The overall score and averages are calculated in code from the stored per-answer scores, not left to the LLM |
-| Accounts | Register and log in with bcrypt-hashed passwords and JWT access tokens; every interview belongs to one user. Forgotten passwords are reset through a single-use email link |
+| Accounts | Register and log in with bcrypt-hashed passwords and JWT access tokens; every interview belongs to one user. Sign-up takes first and last name, plus an optional target role and experience level that shape the questions. Forgotten passwords are reset through a single-use email link |
 | History and results | Every interview, transcript and feedback is stored in PostgreSQL and shown as cards, a score ring and a bar chart |
 | Resilient by design | Distinct error responses for Gemini, AssemblyAI, Murf, Redis and PostgreSQL failures; retries only where they are safe |
 
@@ -262,7 +262,7 @@ cd backend
 pytest
 ```
 
-- **167 test cases** in 12 modules cover authentication, password reset, session isolation (concurrent interviews), interview history, scoring and aggregation, resume parsing, the audio and speech routes, retry and failure behaviour, CORS and rate limiting.
+- **171 test cases** in 12 modules cover authentication, password reset, session isolation (concurrent interviews), interview history, scoring and aggregation, resume parsing, the audio and speech routes, retry and failure behaviour, CORS and rate limiting.
 - Tests run against a real Redis and PostgreSQL. Gemini is replaced by stubs, and AssemblyAI, Murf and Brevo are simulated at the HTTP level, so the real service code runs but no paid API is called.
 - Test users and interviews are deleted after each test.
 - GitHub Actions runs the backend tests and the frontend build on every push to `main` and every pull request.

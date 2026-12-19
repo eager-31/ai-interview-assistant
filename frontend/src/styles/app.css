@@ -215,6 +215,11 @@ a.btn {
   max-width: 28rem;
   margin-inline: auto;
 }
+.name-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-3);
+}
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;

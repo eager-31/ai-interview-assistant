@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.core.config import settings
 from app.main import app
 from app.models import User
-from tests.conftest import PASSWORD, sign_up
+from tests.conftest import NAMES, PASSWORD, log_in, sign_up
 from tests.test_sessions import run_interview
 
 
@@ -21,18 +21,34 @@ def token_for(user_id, *, secret=None, expires_in=timedelta(minutes=5), include_
 
 async def test_duplicate_email_is_rejected_case_insensitively(anonymous_client):
     email = await sign_up(anonymous_client)
-    duplicate = await anonymous_client.post("/api/auth/register", json={"email": email.upper(), "password": PASSWORD})
+    duplicate = await anonymous_client.post("/api/auth/register", json={"email": email.upper(), "password": PASSWORD, **NAMES})
     assert duplicate.status_code == 409
     assert duplicate.json()["detail"]["error"] == "email_taken"
 
 
 async def test_register_response_shape(anonymous_client):
     email = f"pytest-{uuid4().hex[:12]}@example.com"
-    response = await anonymous_client.post("/api/auth/register", json={"email": email, "password": PASSWORD})
+    response = await anonymous_client.post("/api/auth/register", json={"email": email, "password": PASSWORD, **NAMES})
     body = response.json()
     assert response.status_code == 201
     assert body["email"] == email
-    assert set(body) == {"id", "email", "created_at"}
+    assert set(body) == {"id", "email", "first_name", "last_name", "target_role", "experience_level", "created_at"}
+
+
+async def test_profile_is_saved_and_reaches_the_interviewer(anonymous_client, created_sessions):
+    email = f"pytest-{uuid4().hex[:12]}@example.com"
+    profile = {"first_name": " Asha ", "last_name": "Rao", "target_role": "Backend Developer", "experience_level": "fresher"}
+    created = await anonymous_client.post("/api/auth/register", json={"email": email, "password": PASSWORD, **profile})
+    assert created.status_code == 201 and created.json()["first_name"] == "Asha"
+
+    headers = await log_in(anonymous_client, email)
+    started = await anonymous_client.post("/api/interview/start", data={"subject": "Python"}, headers=headers)
+    session_id = started.json()["session_id"]
+    created_sessions.append(session_id)
+    state = await app.state.agent.aget_state({"configurable": {"thread_id": session_id}})
+    prompt = state.values["messages"][0].content
+    assert "Asha" in prompt and "Backend Developer" in prompt and "fresher" in prompt
+    assert "Rao" not in prompt and email not in prompt
 
 
 async def test_password_is_stored_hashed(anonymous_client):
@@ -47,19 +63,22 @@ async def test_password_is_stored_hashed(anonymous_client):
     "payload",
     [
         {"email": "not-an-email", "password": PASSWORD},
+        {"email": "pytest-noname@example.com", "password": PASSWORD, "first_name": "   "},
+        {"email": "pytest-longname@example.com", "password": PASSWORD, "last_name": "x" * 51},
+        {"email": "pytest-level@example.com", "password": PASSWORD, "experience_level": "wizard"},
         {"email": "pytest-short@example.com", "password": "short"},
         {"email": "pytest-long@example.com", "password": "x" * 73},
         {"email": "pytest-bytes@example.com", "password": "é" * 40},  # 40 characters but 80 bytes
     ],
 )
 async def test_register_rejects_bad_input(anonymous_client, payload):
-    response = await anonymous_client.post("/api/auth/register", json=payload)
+    response = await anonymous_client.post("/api/auth/register", json={**NAMES, **payload})
     assert response.status_code == 422
 
 
 async def test_login_returns_working_token(anonymous_client):
     email = await sign_up(anonymous_client)
-    response = await anonymous_client.post("/api/auth/login", json={"email": email, "password": PASSWORD})
+    response = await anonymous_client.post("/api/auth/login", json={"email": email, "password": PASSWORD, **NAMES})
     body = response.json()
     assert response.status_code == 200 and body["token_type"] == "bearer"
 
